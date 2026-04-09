@@ -18,15 +18,15 @@ from utils.iotools import load_train_configs
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="TranTextReID Text")
-    sub = '/home/qinyang/projects/Text2ImagepPerson/NoiseRID/RDE_release/run_logs/CUHK-PEDES/20240316_232359_RDE_TAL+sr0.3_tau0.015_margin0.1_n0.0'
-    parser.add_argument("--config_file", default=f'{sub}/configs.yaml')
-    args = parser.parse_args()
-    args = load_train_configs(args.config_file)
+    parser.add_argument("--config_file", required=True)
+    parser.add_argument("--output_dir", default="", help="Optional override. Defaults to the config file parent directory.")
+    cli_args = parser.parse_args()
+    args = load_train_configs(cli_args.config_file)
     args.training = False
+    args.output_dir = cli_args.output_dir or op.dirname(cli_args.config_file)
     logger = setup_logger('RDE', save_dir=args.output_dir, if_train=args.training)
     logger.info(args)
     device = "cuda"
-    args.output_dir =sub
     test_img_loader, test_txt_loader, num_classes = build_dataloader(args)
     asss = ['best.pth','last.pth']
     for i in range(len(asss)):

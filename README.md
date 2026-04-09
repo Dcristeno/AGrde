@@ -23,6 +23,48 @@ The overview of our RDE. (a) is the illustration of the cross-modal embedding mo
 ### Noise index
 If you want to experiment with the same noise index as in the paper, the noise index files can be found in [2024-CVPR-RDE/noiseindex](https://github.com/QinYang79/RDE/tree/main/2024-CVPR-RDE/noiseindex).
 
+### AGMix-PR support
+This repo now includes an `AGMix-PR` dataset loader under `2024-CVPR-RDE/datasets/agmixpr.py`.
+
+Expected server-side layout:
+
+```
+<root_dir>/
+  AGMix_PR/
+    AGMix_PR.json
+    ...
+```
+
+The loader accepts a few common filename and key variants:
+
+- annotation filename: `AGMix_PR.json`, `AGMix-PR.json`, `agmix_pr.json`, `agmix-pr.json`, `reid_raw.json`
+- image path keys: `file_path`, `img_path`, `image_path`, `image`, `file_name`
+- identity keys: `id`, `pid`, `identity`, `person_id`
+- caption keys: `captions`, `caption`, `texts`, `descriptions`
+
+Before training on a new server, inspect the dataset with:
+
+```bash
+cd 2024-CVPR-RDE
+python tools/check_agmix_pr.py --root_dir /path/to/data_root
+```
+
+The current AGMix-PR release contains `train/test` splits and no standalone `val` split. This is fine for RDE because the default setting already evaluates on `test`.
+
+For training, start from:
+
+```bash
+cd 2024-CVPR-RDE
+sh run_agmix_pr.sh
+```
+
+On AutoDL-like servers where the dataset is stored under `/root/autodl-tmp/AGMix_PR`, you can run:
+
+```bash
+cd 2024-CVPR-RDE
+CUDA_VISIBLE_DEVICES=0 sh run_agmix_pr.sh
+```
+
 
 ## Training and Evaluation
 
