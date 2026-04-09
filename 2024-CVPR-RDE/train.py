@@ -16,6 +16,7 @@ from model import build_model
 from utils.metrics import Evaluator
 from utils.options import get_args
 from utils.comm import get_rank, synchronize
+from utils.swanlab_logger import build_swanlab_logger
 
 import warnings
 warnings.filterwarnings("ignore")
@@ -50,6 +51,7 @@ if __name__ == '__main__':
     logger.info("Using {} GPUs".format(num_gpus))
     logger.info(str(args).replace(',', '\n'))
     save_train_configs(args.output_dir, args)
+    swanlab_logger = build_swanlab_logger(args)
     if not os.path.isdir(args.output_dir+'/img'):
         os.makedirs(args.output_dir+'/img')
     # get image-text pair datasets dataloader
@@ -84,7 +86,10 @@ if __name__ == '__main__':
         logger.info(f"===================>start {start_epoch}")
 
 
-    do_train(start_epoch, args, model, train_loader, evaluator, optimizer, scheduler, checkpointer)
+    try:
+        do_train(start_epoch, args, model, train_loader, evaluator, optimizer, scheduler, checkpointer, swanlab_logger=swanlab_logger)
+    finally:
+        swanlab_logger.finish()
     
     # test
     logger.info(f"===================>start test")

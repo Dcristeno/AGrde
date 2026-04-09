@@ -168,7 +168,7 @@ def get_loss(model, data_loader):
 
 
 def do_train(start_epoch, args, model, train_loader, evaluator, optimizer,
-             scheduler, checkpointer):
+             scheduler, checkpointer, swanlab_logger=None):
 
     log_period = args.log_period
     eval_period = args.eval_period
@@ -242,6 +242,18 @@ def do_train(start_epoch, args, model, train_loader, evaluator, optimizer,
                         info_str += f", {k}: {v.avg:.4f}"
                 info_str += f", Base Lr: {scheduler.get_lr()[0]:.2e}"
                 logger.info(info_str)
+                if swanlab_logger is not None:
+                    swanlab_data = {
+                        "train/epoch": int(epoch),
+                        "train/iteration": int(n_iter + 1),
+                        "train/step": int((epoch - 1) * len(train_loader) + (n_iter + 1)),
+                        "train/lr": float(scheduler.get_lr()[0]),
+                        "train/temperature": float(ret["temperature"]),
+                    }
+                    for k, v in meters.items():
+                        if v.avg > 0:
+                            swanlab_data[f"train/{k}"] = float(v.avg)
+                    swanlab_logger.log(swanlab_data, step=swanlab_data["train/step"])
         
  
         tb_writer.add_scalar('lr', scheduler.get_lr()[0], epoch)
@@ -249,15 +261,34 @@ def do_train(start_epoch, args, model, train_loader, evaluator, optimizer,
         for k, v in meters.items():
             if v.avg > 0:
                 tb_writer.add_scalar(k, v.avg, epoch)
+        if swanlab_logger is not None:
+            epoch_log = {
+                "epoch/epoch": int(epoch),
+                "epoch/lr": float(scheduler.get_lr()[0]),
+                "epoch/temperature": float(ret["temperature"]),
+            }
+            for k, v in meters.items():
+                if v.avg > 0:
+                    epoch_log[f"epoch/{k}"] = float(v.avg)
+            swanlab_logger.log(epoch_log, step=epoch)
 
         scheduler.step()
         if get_rank() == 0:
             end_time = time.time()
             time_per_batch = (end_time - start_time) / (n_iter + 1)
+            speed = train_loader.batch_size / time_per_batch
             logger.info(
                 "Epoch {} done. Time per batch: {:.3f}[s] Speed: {:.1f}[samples/s]"
                 .format(epoch, time_per_batch,
-                        train_loader.batch_size / time_per_batch))
+                        speed))
+            if swanlab_logger is not None:
+                swanlab_logger.log(
+                    {
+                        "epoch/time_per_batch": float(time_per_batch),
+                        "epoch/samples_per_sec": float(speed),
+                    },
+                    step=epoch,
+                )
         if epoch % eval_period == 0:
             if get_rank() == 0:
                 logger.info("Validation Results - Epoch: {}".format(epoch))
@@ -265,6 +296,8 @@ def do_train(start_epoch, args, model, train_loader, evaluator, optimizer,
                     top1 = evaluator.eval(model.module.eval())
                 else:
                     top1 = evaluator.eval(model.eval())
+                if swanlab_logger is not None:
+                    swanlab_logger.log({"eval/R1": float(top1)}, step=epoch)
 
                 torch.cuda.empty_cache()
                 if best_top1 < top1:
@@ -274,6 +307,14 @@ def do_train(start_epoch, args, model, train_loader, evaluator, optimizer,
  
     if get_rank() == 0:
         logger.info(f"best R1: {best_top1} at epoch {arguments['epoch']}")
+        if swanlab_logger is not None:
+            swanlab_logger.log(
+                {
+                    "summary/best_R1": float(best_top1),
+                    "summary/best_epoch": int(arguments["epoch"]),
+                },
+                step=num_epoch,
+            )
 
     arguments["epoch"] = epoch
     checkpointer.save("last", **arguments)
